@@ -1,0 +1,19 @@
+# Build output
+.gradle/
+build/
+.kotlin/
+captures/
+.cxx/
+.externalNativeBuild/
+
+# IDE
+.idea/
+*.iml
+local.properties
+.DS_Store
+
+# Signing keys: NEVER commit these
+signing/
+*.jks
+*.keystore
+*.p12
