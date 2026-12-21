@@ -6,6 +6,7 @@ A fun Android app that scans the WiFi networks and Bluetooth devices around you.
 - **Scan:** live lists of WiFi networks and Bluetooth devices.
   - WiFi shows name, MAC, signal, band, channel, security and WiFi 4/5/6/7.
   - Bluetooth shows name, MAC, maker (Apple, Samsung…) and type (AirPods, AirTag/Find My, Tile…).
+  - **Classic Bluetooth** (switch at the top of the Bluetooth tab) also finds Android phones while their Bluetooth settings screen is open, plus headphones, speakers and cars in pairing mode, with their real names and device type.
   - Tap any item for a live signal graph.
 - **Radar:** everything around you on a sweeping radar.
   - Distance comes from signal strength.

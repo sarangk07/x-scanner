@@ -10,4 +10,10 @@ class Prefs(context: Context) {
         set(value) {
             sp.edit().putBoolean("alerts", value).apply()
         }
+
+    var classicEnabled: Boolean
+        get() = sp.getBoolean("classic_bt", true)
+        set(value) {
+            sp.edit().putBoolean("classic_bt", value).apply()
+        }
 }

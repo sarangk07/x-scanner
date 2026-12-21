@@ -16,6 +16,8 @@ import com.xscanner.app.model.TYPE_BLE
 import com.xscanner.app.model.TYPE_WIFI
 import com.xscanner.app.model.WifiNetwork
 import com.xscanner.app.scan.BleScanner
+import com.xscanner.app.scan.ClassicEvent
+import com.xscanner.app.scan.ClassicScanner
 import com.xscanner.app.scan.WifiScanner
 import com.xscanner.app.survey.SurveyRecorder
 import com.xscanner.app.survey.SurveyState
@@ -45,6 +47,7 @@ data class BleState(
     val supported: Boolean = true,
     val btEnabled: Boolean = true,
     val scanning: Boolean = false,
+    val classicSearching: Boolean = false,
     val error: String? = null,
 )
 
@@ -52,6 +55,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
 
     private val wifiScanner = WifiScanner(app)
     private val bleScanner = BleScanner(app)
+    private val classicScanner = ClassicScanner(app)
     private val db = SurveyDb(app)
     private val prefs = Prefs(app)
     private val recorder = SurveyRecorder(db, LocationTracker(app), viewModelScope)
@@ -69,8 +73,13 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
     private val _alertsEnabled = MutableStateFlow(prefs.alertsEnabled)
     val alertsEnabled: StateFlow<Boolean> = _alertsEnabled.asStateFlow()
 
+    private val _classicEnabled = MutableStateFlow(prefs.classicEnabled)
+    val classicEnabled: StateFlow<Boolean> = _classicEnabled.asStateFlow()
+
     private var loopJob: Job? = null
     private var bleJob: Job? = null
+    private var classicJob: Job? = null
+    private var lastClassicStartMs = 0L
     private var lastWifiScanMs = 0L
     private var lastBleStartMs = 0L
     private var fastUpdates = false
@@ -101,6 +110,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         loopJob?.cancel()
         loopJob = null
         stopBle()
+        stopClassic()
         recorder.tick()
         recorder.setForeground(false)
         seen.flush(SystemClock.elapsedRealtime(), force = true)
@@ -135,6 +145,12 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
             btOn && !bleRunning && sinceStart > BLE_RETRY_MS -> startBle()
             // Android quietly weakens scans that run longer than 30 min, so refresh it.
             btOn && bleRunning && sinceStart > BLE_RESTART_MS -> startBle()
+        }
+        val classicWanted = btOn && _classicEnabled.value
+        val classicRunning = classicJob?.isActive == true
+        when {
+            !classicWanted && classicRunning -> stopClassic()
+            classicWanted && !classicRunning && now - lastClassicStartMs > CLASSIC_RETRY_MS -> startClassic()
         }
         publishBle(now, btOn)
 
@@ -181,16 +197,46 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         _ble.update { it.copy(scanning = false) }
     }
 
+    private fun startClassic() {
+        classicJob?.cancel()
+        lastClassicStartMs = SystemClock.elapsedRealtime()
+        classicJob = viewModelScope.launch {
+            // Back-to-back rounds while hunting, otherwise a pause to save battery.
+            classicScanner.scan { if (fastUpdates) 0L else CLASSIC_PAUSE_MS }
+                .catch { _ble.update { it.copy(classicSearching = false) } }
+                .collect { e ->
+                    when (e) {
+                        is ClassicEvent.Found -> onBleSighting(e.device)
+                        is ClassicEvent.Searching -> _ble.update { it.copy(classicSearching = e.active) }
+                    }
+                }
+        }
+    }
+
+    private fun stopClassic() {
+        classicJob?.cancel()
+        classicJob = null
+        _ble.update { it.copy(classicSearching = false) }
+    }
+
+    fun setClassicEnabled(on: Boolean) {
+        prefs.classicEnabled = on
+        _classicEnabled.value = on
+        if (!on) stopClassic()
+    }
+
     private fun onBleSighting(d: BleDevice) {
         val prev = bleDevices[d.address]
         val hist = (prev?.history.orEmpty() + d.rssi).takeLast(MAX_HISTORY)
-        // Average the last few readings so the number doesn't jump around.
-        val smooth = hist.takeLast(SMOOTHING).average().roundToInt()
+        // Average the last few LE readings so the number doesn't jump around.
+        // Classic readings come only every ~30 s, so those are used as they are.
+        val smooth = if (d.classic) d.rssi else hist.takeLast(SMOOTHING).average().roundToInt()
         val merged = d.copy(
             name = d.name ?: prev?.name,
             maker = d.maker ?: prev?.maker,
             kind = d.kind ?: prev?.kind,
             txPower = d.txPower ?: prev?.txPower,
+            classic = d.classic || prev?.classic == true,
             rssi = smooth,
             distanceM = Signal.bleDistance(smooth),
             history = hist,
@@ -251,5 +297,7 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         private const val BLE_RESTART_MS = 25 * 60_000L
         private const val BLE_FORGET_MS = 60_000L
         private const val SMOOTHING = 5
+        private const val CLASSIC_RETRY_MS = 10_000L
+        private const val CLASSIC_PAUSE_MS = 18_000L
     }
 }

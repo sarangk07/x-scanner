@@ -84,7 +84,11 @@ fun HunterScreen(
         ?: dev?.let { it.name ?: it.kind ?: "Unknown device" }
         ?: "Signal lost"
     val seenAt = net?.seenAtMs ?: dev?.seenAtMs
-    val staleAfter = if (type == TYPE_WIFI) 60_000L else 8_000L
+    val staleAfter = when {
+        type == TYPE_WIFI -> 60_000L
+        dev?.classic == true -> 45_000L // classic devices answer only once per search round
+        else -> 8_000L
+    }
     val stale = seenAt == null || now - seenAt > staleAfter
     val rssi: Int? = if (stale) null else (net?.rssi ?: dev?.rssi)
     val history = net?.history ?: dev?.history ?: emptyList()
@@ -139,6 +143,22 @@ fun HunterScreen(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("Vibrate", Modifier.weight(1f))
             Switch(checked = vibrate, onCheckedChange = { vibrate = it })
+        }
+        if (dev?.classic == true && dev?.kind == "Phone") {
+            Text(
+                text = "Classic Bluetooth updates about every 12 seconds, so walk slowly. Keep the other " +
+                    "phone's Bluetooth settings screen open, or it stops answering.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Warn,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        } else if (dev?.classic == true) {
+            Text(
+                text = "Classic Bluetooth updates about every 12 seconds, so walk slowly.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Warn,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
         if (type == TYPE_WIFI) {
             Text(

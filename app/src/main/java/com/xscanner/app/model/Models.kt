@@ -41,6 +41,7 @@ data class BleDevice(
     val connectable: Boolean,
     val seenAtMs: Long,
     val distanceM: Double,
+    val classic: Boolean = false,  // found by Classic Bluetooth search (not only LE)
     val history: List<Int> = emptyList(),
 )
 

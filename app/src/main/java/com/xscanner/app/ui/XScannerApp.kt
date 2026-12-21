@@ -87,6 +87,7 @@ fun XScannerApp(vm: ScanViewModel = viewModel()) {
     val ble by vm.ble.collectAsStateWithLifecycle()
     val survey by vm.survey.collectAsStateWithLifecycle()
     val alertsEnabled by vm.alertsEnabled.collectAsStateWithLifecycle()
+    val classicEnabled by vm.classicEnabled.collectAsStateWithLifecycle()
     val now = rememberElapsedNow()
 
     var granted by remember { mutableStateOf(Permissions.allGranted(context)) }
@@ -229,6 +230,8 @@ fun XScannerApp(vm: ScanViewModel = viewModel()) {
                             wifi = wifi,
                             ble = ble,
                             now = now,
+                            classicEnabled = classicEnabled,
+                            onClassicChange = { vm.setClassicEnabled(it) },
                             onOpenWifi = { openWifi = it },
                             onOpenBle = { openBle = it },
                             onOpenWifiSettings = { openWifiSettings(context) },
@@ -298,6 +301,7 @@ fun XScannerApp(vm: ScanViewModel = viewModel()) {
                 history = d.history,
                 rows = listOf(
                     "MAC address" to d.address,
+                    "Bluetooth" to (if (d.classic) "Classic" else "Low Energy (LE)"),
                     "Maker" to (d.maker ?: "?"),
                     "Type" to (d.kind ?: "?"),
                     "Connectable" to (if (d.connectable) "yes" else "no"),
@@ -322,6 +326,8 @@ private fun ScanTabs(
     wifi: WifiState,
     ble: BleState,
     now: Long,
+    classicEnabled: Boolean,
+    onClassicChange: (Boolean) -> Unit,
     onOpenWifi: (String) -> Unit,
     onOpenBle: (String) -> Unit,
     onOpenWifiSettings: () -> Unit,
@@ -335,7 +341,14 @@ private fun ScanTabs(
         if (tab == 0) {
             WifiTab(state = wifi, now = now, onOpen = onOpenWifi, onOpenWifiSettings = onOpenWifiSettings)
         } else {
-            BleTab(state = ble, now = now, onOpen = onOpenBle, onEnableBluetooth = onEnableBluetooth)
+            BleTab(
+                state = ble,
+                now = now,
+                classicEnabled = classicEnabled,
+                onClassicChange = onClassicChange,
+                onOpen = onOpenBle,
+                onEnableBluetooth = onEnableBluetooth,
+            )
         }
     }
 }
